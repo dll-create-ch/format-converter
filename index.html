@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>格式转换工具箱</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script type="module" src="./src/app.js"></script>
+  </head>
+  <body>
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">本地处理 · 不上传服务器</p>
+        <h1>格式转换工具箱</h1>
+        <p class="header-copy">在浏览器里转换 PNG、JPG、WebP、SVG 和 PDF。后期可接入账号和云端高级转换。</p>
+      </div>
+      <button class="ghost-button" type="button" disabled>登录功能规划中</button>
+    </header>
+
+    <main class="app-layout">
+      <section class="tool-panel" aria-label="转换工具">
+        <div class="field-group">
+          <label for="conversionRoute">转换类型</label>
+          <select id="conversionRoute"></select>
+          <p id="routeDescription" class="hint"></p>
+        </div>
+
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="选择或拖拽文件">
+          <strong>拖拽文件到这里</strong>
+          <span>或点击选择文件</span>
+          <input id="fileInput" type="file" multiple hidden />
+        </div>
+
+        <div id="settingsPanel" class="settings-panel" aria-label="输出设置"></div>
+
+        <button id="convertButton" class="primary-button" type="button" disabled>开始转换</button>
+        <div id="statusMessage" class="status-message" role="status"></div>
+      </section>
+
+      <section class="queue-panel" aria-label="文件和结果">
+        <div>
+          <h2>待转换文件</h2>
+          <ul id="fileList" class="file-list"></ul>
+        </div>
+        <div>
+          <h2>转换结果</h2>
+          <div id="resultsList" class="results-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <section class="future-panel" aria-label="未来功能">
+      <h2>后期服务器功能</h2>
+      <p>当用户量增长后，可加入登录、会员额度、转换历史、大文件队列、Office 转 PDF、OCR 和高级 PDF 处理。</p>
+    </section>
+  </body>
+</html>

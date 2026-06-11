@@ -7,6 +7,15 @@ import {
   revokeDownloadUrls,
   validateFileForRoute,
 } from "./fileUtils.js";
+import {
+  buildTestReport,
+  createTestAssistantState,
+  isTestMode,
+  recordConversionError,
+  recordConversionSuccess,
+  recordFutureCloudNotice,
+  recordValidationError,
+} from "./testAssistant.js";
 
 const routeSelect = document.querySelector("#conversionRoute");
 const routeDescription = document.querySelector("#routeDescription");
@@ -24,9 +33,13 @@ const state = {
   results: [],
   outputFormat: "png",
   quality: 0.92,
+  testAssistant: isTestMode(window.location.search) ? createTestAssistantState() : null,
 };
 
 function init() {
+  if (state.testAssistant) {
+    document.body.classList.add("has-test-assistant");
+  }
   renderRoutes();
   bindEvents();
   render();
@@ -46,6 +59,9 @@ function bindEvents() {
     state.outputFormat = route.outputFormats[0];
     fileInput.value = "";
     statusMessage.classList.remove("is-error");
+    if (route.mode !== "local" && state.testAssistant) {
+      recordFutureCloudNotice(state.testAssistant);
+    }
     render();
   });
 
@@ -85,6 +101,11 @@ function addFiles(files) {
   clearResults();
   statusMessage.classList.toggle("is-error", errors.length > 0);
   statusMessage.textContent = errors.length > 0 ? errors.join(" ") : "文件已添加。";
+
+  if (errors.length > 0 && state.testAssistant) {
+    recordValidationError(state.testAssistant, errors.join(" "));
+  }
+
   render();
 }
 
@@ -96,6 +117,7 @@ function removeFile(index) {
 
 async function convertCurrentFiles() {
   const route = getRouteById(state.routeId);
+  const startedAt = performance.now();
   statusMessage.classList.remove("is-error");
   statusMessage.textContent = "正在转换...";
   convertButton.disabled = true;
@@ -110,10 +132,17 @@ async function convertCurrentFiles() {
       ...item,
       url: makeDownloadUrl(item.blob),
     }));
+    const durationMs = Math.round(performance.now() - startedAt);
     statusMessage.textContent = `转换完成，共 ${state.results.length} 个结果。`;
+    if (state.testAssistant) {
+      recordConversionSuccess(state.testAssistant, route.id, state.results, durationMs);
+    }
   } catch (error) {
     statusMessage.classList.add("is-error");
     statusMessage.textContent = error.message;
+    if (state.testAssistant) {
+      recordConversionError(state.testAssistant, route.id, error.message);
+    }
   } finally {
     render();
   }
@@ -130,6 +159,7 @@ function render() {
   renderSettings(route);
   renderFileList(route);
   renderResults();
+  renderTestAssistant();
   convertButton.disabled = state.files.length === 0 || route.mode !== "local";
   if (route.mode !== "local") {
     statusMessage.textContent = "这个转换需要后期服务器功能，第一版暂不启用。";
@@ -182,7 +212,7 @@ function renderFileList(route) {
       (file, index) => `
         <li class="file-item">
           <div class="file-meta">
-            <div class="file-name">${file.name}</div>
+            <div class="file-name">${escapeHtml(file.name)}</div>
             <div class="file-detail">${detectMime(file)} · ${formatBytes(file.size)}</div>
           </div>
           <button class="remove-button" type="button" data-index="${index}">移除</button>
@@ -205,12 +235,104 @@ function renderResults() {
     .map(
       (result) => `
         <div class="result-item">
-          <span class="file-name">${result.fileName}</span>
-          <a class="download-link" href="${result.url}" download="${result.fileName}">下载</a>
+          <span class="file-name">${escapeHtml(result.fileName)}</span>
+          <a class="download-link" href="${result.url}" download="${escapeHtml(result.fileName)}">下载</a>
         </div>
       `,
     )
     .join("");
+}
+
+function renderTestAssistant() {
+  if (!state.testAssistant) return;
+
+  let panel = document.querySelector("#testAssistant");
+  if (!panel) {
+    panel = document.createElement("aside");
+    panel.id = "testAssistant";
+    panel.className = "test-assistant";
+    panel.innerHTML = `
+      <div class="test-assistant-header">
+        <div>
+          <p class="eyebrow">测试模式</p>
+          <h2>测试助手</h2>
+        </div>
+        <button id="copyTestReport" class="ghost-button" type="button">复制报告</button>
+      </div>
+      <div id="testAssistantBody"></div>
+    `;
+    document.body.append(panel);
+    panel.querySelector("#copyTestReport").addEventListener("click", copyTestReport);
+  }
+
+  const body = panel.querySelector("#testAssistantBody");
+  const checks = state.testAssistant.checks
+    .map(
+      (check) => `
+        <li class="test-check is-${check.status}">
+          <span>${check.label}</span>
+          <strong>${getStatusLabel(check.status)}</strong>
+        </li>
+      `,
+    )
+    .join("");
+  const events =
+    state.testAssistant.events.length > 0
+      ? state.testAssistant.events
+          .map(
+            (event) => `
+              <li class="test-event is-${event.status}">
+                <span>${escapeHtml(event.time)}</span>
+                <p>${escapeHtml(event.message)}</p>
+              </li>
+            `,
+          )
+          .join("")
+      : `<li class="empty-state">转换或报错后会自动记录。</li>`;
+
+  body.innerHTML = `
+    <p class="hint">当前 URL 带有 <code>?test=1</code>，所以显示这个测试侧栏。普通用户不会看到它。</p>
+    <h3>检查项</h3>
+    <ul class="test-check-list">${checks}</ul>
+    <h3>转换日志</h3>
+    <ul class="test-event-list">${events}</ul>
+  `;
+}
+
+async function copyTestReport() {
+  const report = buildTestReport(state.testAssistant);
+  try {
+    await navigator.clipboard.writeText(report);
+    statusMessage.classList.remove("is-error");
+    statusMessage.textContent = "测试报告已复制，可以直接粘贴给 Codex。";
+  } catch {
+    const textarea = document.createElement("textarea");
+    textarea.value = report;
+    document.body.append(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    textarea.remove();
+    statusMessage.classList.remove("is-error");
+    statusMessage.textContent = "测试报告已复制，可以直接粘贴给 Codex。";
+  }
+}
+
+function getStatusLabel(status) {
+  const labels = {
+    pending: "未测试",
+    pass: "通过",
+    fail: "失败",
+  };
+  return labels[status] ?? status;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
 
 init();

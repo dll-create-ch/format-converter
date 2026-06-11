@@ -5,6 +5,8 @@
 - Open `http://localhost:5173`.
 - Confirm the first screen shows the converter, not a marketing page.
 - Confirm the header says files are processed locally and not uploaded.
+- Open `http://localhost:5173/?test=1`.
+- Confirm the test assistant sidebar appears.
 
 ## Image Conversion
 
@@ -42,6 +44,13 @@
 - Select JPG/PNG 转 SVG.
 - Confirm the convert button is disabled.
 - Confirm the message explains this needs future server support.
+- Confirm the test assistant marks the future cloud notice check as passed.
+
+## Test Report
+
+- Complete at least one successful conversion.
+- Click 复制报告 in the test assistant sidebar.
+- Paste the report into a text field and confirm it includes the checklist and conversion log.
 
 ## Responsive Layout
 
